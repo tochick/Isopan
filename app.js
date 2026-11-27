@@ -127,31 +127,97 @@ function shell(content, crumbs, active) {
 function navLink(path,label,svg,active,soon=false) { return `<a href="#/${path}" class="nav-link ${active===path?'active':''}" data-tip="${label}" ${active===path?'aria-current="page"':''}>${icon(svg)}<span>${label}</span>${soon?'<span class="soon">PRÓX.</span>':''}</a>`; }
 function areaCard(a) { return `<button class="area-card" data-nav="produccion/${a.id}"><span class="area-icon">${icon(a.icon)}</span><strong>${a.name}</strong><span>${a.lines.length===1?'1 línea':'Líneas Verde y Azul'}</span></button>`; }
 
+const PROCESS_STEPS = {
+  perfiladora: 'Desbobinado y perfilado de las chapas de las dos caras.',
+  espuma: 'Inyección del núcleo de espuma aislante entre las caras.',
+  'lana-de-roca': 'Incorporación del núcleo de lana de roca.',
+  cortadora: 'Corte del panel a la longitud del pedido.',
+  embaladora: 'Apilado y embalaje de los paquetes.'
+};
+function processFlow() {
+  const node=id=>{const a=area(id);return `<button class="flow-node" data-nav="produccion/${a.id}"><span class="area-icon">${icon(a.icon)}</span><strong>${a.name}</strong><small>${PROCESS_STEPS[a.id]}</small><span class="flow-lines">${a.lines.length===1?'1 línea':'Líneas Verde y Azul'}</span></button>`;};
+  const arrow='<span class="flow-arrow" aria-hidden="true"><i></i></span>';
+  return `<section class="panel flow-panel" aria-labelledby="flow-title"><div class="panel-head"><div class="eyebrow">RECORRIDO DEL PANEL · DE LA BOBINA AL PAQUETE</div><h2 id="flow-title">Selecciona un área</h2><div class="muted">Las áreas siguen el orden general de la línea continua de panel sándwich. Entra en la tuya para ver sus líneas.</div></div><div class="flow">${node('perfiladora')}${arrow}<div class="flow-core"><span class="flow-core-label">Núcleo aislante</span>${node('espuma')}${node('lana-de-roca')}</div>${arrow}${node('cortadora')}${arrow}${node('embaladora')}</div></section>`;
+}
+function panelIllustration() {
+  // Sección de un panel sándwich dibujada en perspectiva: cara exterior grecada,
+  // núcleo aislante (que rellena también las grecas) y cara interior.
+  const profile=[[0,84],[20,84],[28,68],[52,68],[60,84],[110,84],[118,68],[142,68],[150,84],[200,84],[208,68],[232,68],[240,84],[250,84]];
+  const dx=80, dy=-46, t=7;
+  const pt=(x,y)=>`${x},${y}`;
+  const quad=(a,b,fill)=>`<path d="M${pt(...a)} L${pt(...b)} L${pt(b[0]+dx,b[1]+dy)} L${pt(a[0]+dx,a[1]+dy)} Z" fill="${fill}"/>`;
+  const shade=(a,b)=>b[1]<a[1]?'#f6f7ff':b[1]>a[1]?'#aeb3e2':'#dfe2ff';
+  let top='';
+  for(let i=0;i<profile.length-1;i++) top+=quad(profile[i],profile[i+1],shade(profile[i],profile[i+1]));
+  const lower=profile.map(([x,y])=>[x,y+t]);
+  const band=`M${profile.map(p=>pt(...p)).join(' L')} L${lower.slice().reverse().map(p=>pt(...p)).join(' L')} Z`;
+  const core=`M${lower.map(p=>pt(...p)).join(' L')} L250,150 L0,150 Z`;
+  return `<svg class="panel-art" viewBox="0 0 450 230" role="img" aria-label="Sección de un panel sándwich: cara exterior, núcleo aislante y cara interior"><defs><linearGradient id="pa-core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6cf78"/><stop offset="1" stop-color="#dba545"/></linearGradient><pattern id="pa-cells" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.3" fill="#9a6d1e" opacity=".35"/><circle cx="7" cy="7" r=".9" fill="#9a6d1e" opacity=".28"/></pattern></defs>
+  <g transform="translate(16 30)">
+    <path d="M0 150 L250 150 L330 104 L330 111 L250 157 L0 157 Z" fill="#c4c8ee"/><path d="M250 150 L330 104 L330 111 L250 157 Z" fill="#9ea3d6"/>
+    <path d="M250 91 L330 45 L330 104 L250 150 Z" fill="#c08a2c"/><path d="M250 91 L330 45 L330 104 L250 150 Z" fill="url(#pa-cells)"/>
+    <path d="${core}" fill="url(#pa-core)"/><path d="${core}" fill="url(#pa-cells)"/>
+    ${top}
+    <path d="${band}" fill="#c9cdf2"/>
+    <path d="M250 84 L330 38 L330 45 L250 91 Z" fill="#9ea3d6"/>
+  </g>
+  <g font-size="11" font-weight="600" fill="#e7e9ff" font-family="Inter,Segoe UI,Arial,sans-serif"><text x="282" y="46">Cara exterior</text><text x="354" y="112">Núcleo aislante</text><text x="120" y="208">Cara interior</text></g></svg>`;
+}
+function recentKey() { return `isopan-recientes-${state.auth.user?.id || 'sin-cuenta'}`; }
+function readRecent() { try { const v=JSON.parse(localStorage.getItem(recentKey())||'[]'); return Array.isArray(v)?v.filter(x=>x&&typeof x.path==='string'&&typeof x.label==='string'&&typeof x.kind==='string'):[]; } catch { return []; } }
+function rememberRecent(parts, label) {
+  const isLine=(parts[0]==='produccion'||parts[0]==='calidad')&&area(parts[1])?.lines.includes(parts[2]);
+  if(!isLine||typeof localStorage==='undefined')return;
+  const path=parts.map(encodeURIComponent).join('/');
+  const kind=parts[0]==='calidad'?'Control de calidad':parts[3]==='cambio'?'Preparar un cambio':'Línea';
+  const list=[{path,label,kind}].concat(readRecent().filter(x=>x.path!==path)).slice(0,4);
+  saveLocal(recentKey(),list);
+}
+function safetyTip() {
+  const points=[];
+  LESSONS.forEach((lesson,index)=>{ if(lessonArea(lesson)!=='general')return; for(const section of lesson.sections||[]) for(const point of section.points||[]) if(typeof point==='string'&&point.length<260) points.push({point,index,title:lesson.title}); });
+  if(!points.length)return '';
+  const now=new Date(); const day=Math.floor((now-new Date(now.getFullYear(),0,0))/864e5);
+  const tip=points[day%points.length];
+  return `<section class="panel safety-card" aria-labelledby="safety-title"><span class="safety-icon">${icon('alert')}</span><div class="safety-copy"><div class="eyebrow">PREVENCIÓN · RECORDATORIO DEL DÍA</div><h2 id="safety-title">${escapeHtml(tip.title)}</h2><p>${escapeHtml(tip.point)}</p></div><button class="btn btn-outline" data-open-lesson="${tip.index}">Leer el tema ${icon('arrow')}</button></section>`;
+}
+function homeRecent() {
+  const list=readRecent();
+  if(!list.length)return '';
+  return `<section class="recent-strip" aria-label="Continuar donde lo dejaste"><span class="recent-title">Continuar donde lo dejaste</span><div class="recent-list">${list.map(item=>`<button class="recent-item" data-nav="${escapeHtml(item.path)}"><small>${escapeHtml(item.kind)}</small><strong>${escapeHtml(item.label)}</strong></button>`).join('')}</div></section>`;
+}
 function homeHead(h) {
   const name=state.auth.user?.username||'';
-  const hour=new Date().getHours();
-  const greeting=hour<6?'Buenas noches':hour<14?'Buenos días':hour<21?'Buenas tardes':'Buenas noches';
-  return `<div class="page-head home-head"><div><div class="home-chip"><span class="live-dot"></span>${greeting}, este es tu portal de planta</div><h1>Bienvenido de nuevo,${name?` <em class="accent">${escapeHtml(name)}</em>`:''}</h1><p>${escapeHtml(h.intro || 'Información de la empresa y acceso a los espacios internos.')}</p></div><div class="date">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric'}).format(new Date())}</div></div>`;
+  const now=new Date();
+  const day=new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(now);
+  const time=new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit'}).format(now);
+  return `<div class="page-head home-head"><div><div class="home-chip"><span class="home-chip-day">${escapeHtml(day)}</span><time data-clock>${time}</time></div><h1>Bienvenido de nuevo,${name?` <em class="accent">${escapeHtml(name)}</em>`:''}</h1><p>${escapeHtml(h.intro || 'Información de la empresa y acceso a los espacios internos.')}</p></div></div>`;
 }
 function homeStats(news,mine) {
   const lessons=LESSONS.length, done=Math.min((state.completed||[]).length,lessons), pct=lessons?Math.round(done/lessons*100):0;
-  const questions=approvedQuestions().length;
-  const bars=(values)=>`<span class="mini-bars" aria-hidden="true">${values.map((v,i)=>`<span data-fill style="--h:${v}%;--i:${i}"></span>`).join('')}</span>`;
-  const seed=(n,len)=>Array.from({length:len},(_,i)=>Math.round(30+((n*37+i*53)%70)));
+  const questions=approvedQuestions();
+  const groups=[{id:'general',name:'PRL general'}].concat(AREAS.map(a=>({id:a.id,name:a.name})));
+  const counts=groups.map(g=>({...g,n:questions.filter(q=>q.area===g.id).length}));
+  const max=Math.max(1,...counts.map(c=>c.n));
+  const areaBars=`<span class="mini-bars" role="img" aria-label="Preguntas por zona: ${counts.map(c=>`${c.name} ${c.n}`).join(', ')}">${counts.map((c,i)=>`<span data-fill title="${c.name}: ${c.n}" style="--h:${Math.max(6,Math.round(c.n/max*100))}%;--i:${i}"></span>`).join('')}</span>`;
+  const statuses=['Nueva','En revisión','Resuelta'].map(st=>({st,n:mine.filter(m=>m.status===st).length}));
+  const statusBar=mine.length?`<span class="status-bar" role="img" aria-label="${statuses.map(x=>`${x.st}: ${x.n}`).join(', ')}">${statuses.filter(x=>x.n).map(x=>`<span class="st-${x.st==='Nueva'?'new':x.st==='Resuelta'?'done':'review'}" style="flex:${x.n}" title="${x.st}: ${x.n}"></span>`).join('')}</span>`:'';
+  const latest=news.map(n=>n.createdAt).filter(Boolean).sort().pop();
   const card=(href,iconName,label,value,extra,foot)=>`<button class="stat-card" data-nav="${href}"><span class="stat-top"><span class="stat-icon">${icon(iconName)}</span><span>${label}</span></span><span class="stat-body"><strong class="stat-value" data-count="${value}">${value}</strong>${extra}</span><small>${foot}</small></button>`;
+  const resolved=statuses[2].n;
   return `<section class="stat-grid" aria-label="Resumen">
-    ${card('inicio','info','Noticias publicadas',news.length,bars(seed(news.length,7)),'Tablero de la plantilla')}
+    ${card('inicio','info','Noticias publicadas',news.length,'',latest?`Última: ${formatPortalDate(latest)}`:'Sin publicaciones todavía')}
     ${card('aprendizaje','book','Temas completados',done,`<span class="ring" data-fill style="--p:${pct}" aria-label="${pct}% completado"><span>${pct}%</span></span>`,`de ${lessons} temas disponibles`)}
-    ${card('test','check','Preguntas de repaso',questions,bars(seed(questions,9)),'Test de conocimientos')}
-    ${card('inicio','arrow','Mis sugerencias',mine.length,bars(seed(mine.length+3,6)),'Buzón de sugerencias')}
+    ${card('test','check','Preguntas de repaso',questions.length,areaBars,'Repartidas por zona de trabajo')}
+    ${card('inicio','arrow','Mis sugerencias',mine.length,statusBar,mine.length?`${resolved} ${resolved===1?'resuelta':'resueltas'} · ${mine.length-resolved} en curso`:'Aún no has enviado ninguna')}
   </section>`;
 }
 function home() {
   const h=state.home || {};
   const news=state.news||[];
   const mine=state.mySuggestions||[];
-  return homeHead(h)+homeStats(news,mine)+
-  `<section class="hero home-hero"><div class="hero-content"><div class="eyebrow">ISOPAN / PORTAL INTERNO</div><h2>${escapeHtml(h.heroTitle || 'Un mismo punto de encuentro para toda la plantilla.')}</h2><p>${escapeHtml(h.heroBody || 'Noticias, información de la empresa y recursos comunes.')}</p></div><div class="hero-art" aria-hidden="true"></div></section>
+  return homeHead(h)+homeRecent()+homeStats(news,mine)+safetyTip()+
+  `<section class="hero home-hero"><div class="hero-content"><div class="eyebrow">ISOPAN / PORTAL INTERNO</div><h2>${escapeHtml(h.heroTitle || 'Un mismo punto de encuentro para toda la plantilla.')}</h2><p>${escapeHtml(h.heroBody || 'Noticias, información de la empresa y recursos comunes.')}</p></div><div class="hero-illustration">${panelIllustration()}</div></section>
   <section class="home-section" aria-labelledby="news-title"><div class="home-section-head"><div><div class="eyebrow">ACTUALIDAD INTERNA</div><h2 id="news-title">Tablero de noticias</h2><p>Celebraciones, eventos y avisos para toda la plantilla.</p></div>${state.auth.user?.role==='admin'?'<button class="btn btn-outline" data-nav="admin" data-news-admin>Publicar noticia</button>':''}</div><div class="news-grid">${news.length?news.map(item=>`<article class="panel news-card"><div class="news-card-top"><span class="news-category">${escapeHtml(item.category)}</span><time datetime="${escapeHtml(item.createdAt)}">${formatPortalDate(item.createdAt)}</time></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p>${item.eventDate?`<div class="news-event">${icon('info')} Fecha: ${formatPortalDate(item.eventDate)}</div>`:''}</article>`).join(''):'<div class="panel empty-state news-empty">Todavía no hay noticias publicadas. Aparecerán aquí cuando administración publique la primera.</div>'}</div></section>
   <section class="home-section" aria-labelledby="suggestions-title"><div class="home-section-head"><div><div class="eyebrow">TU VOZ</div><h2 id="suggestions-title">Buzón de sugerencias</h2><p>Comparte una idea para mejorar el trabajo o el portal.</p></div></div><div class="suggestions-layout"><div class="panel suggestion-panel">${state.homeMessage?`<div class="admin-message" role="status">${escapeHtml(state.homeMessage)}</div>`:''}<form id="suggestion-form" class="admin-form"><div class="field"><label for="suggestion-category">Categoría</label><select id="suggestion-category" name="category"><option>Mejora</option><option>Seguridad</option><option>Otro</option></select></div><div class="field"><label for="suggestion-title">Título</label><input id="suggestion-title" name="title" maxlength="120" minlength="3" placeholder="Resume tu idea" required></div><div class="field"><label for="suggestion-body">Sugerencia</label><textarea id="suggestion-body" name="body" rows="5" maxlength="3000" minlength="10" placeholder="Explica qué propones y por qué" required></textarea></div><p class="muted">La sugerencia se enviará con tu usuario. Solo tú y administración podréis verla.</p><button class="btn btn-primary" type="submit">Enviar sugerencia ${icon('arrow')}</button></form></div><div class="panel suggestion-panel"><h3>Mis sugerencias</h3>${mine.length?`<div class="my-suggestions">${mine.map(item=>`<div class="my-suggestion"><div><strong>${escapeHtml(item.title)}</strong><span class="suggestion-status">${escapeHtml(item.status)}</span></div><small>${escapeHtml(item.category)} · ${formatPortalDate(item.createdAt)}</small><p>${escapeHtml(item.body)}</p></div>`).join('')}</div>`:'<p class="muted">Aún no has enviado ninguna sugerencia.</p>'}</div></div></section>
   <section class="home-company"><div class="panel home-company-main"><div class="eyebrow">LA EMPRESA</div><h2>${escapeHtml(h.companyTitle || 'Construimos soluciones para edificios.')}</h2><p>${escapeHtml(h.companyBody || 'Isopan desarrolla y fabrica paneles metálicos aislantes para cubiertas y fachadas.')}</p></div><div class="panel home-company-next"><span class="area-icon">${icon('office')}</span><h2>${escapeHtml(h.nextTitle || 'Esta portada crecerá contigo.')}</h2><p>${escapeHtml(h.nextBody || 'Aquí se añadirán novedades y recursos para toda la plantilla.')}</p></div></section>`;
@@ -159,9 +225,8 @@ function home() {
 function formatPortalDate(value) { const date=new Date(value);return Number.isNaN(date.getTime())?'':escapeHtml(new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric'}).format(date)); }
 
 function production() {
-  return pageHead('Producción','Áreas de producción','Selecciona el área en la que trabajas.')+
-  `<div class="production-layout"><section class="panel"><div class="panel-head"><h2>Selecciona un área</h2><div class="muted">Cada área muestra sus líneas disponibles.</div></div><div class="zone-list">${AREAS.map(a=>`<button class="zone-row" data-nav="produccion/${a.id}"><span class="area-icon">${icon(a.icon)}</span><span class="zone-copy"><strong>${a.name}</strong><small>${a.lines.length===1?'Una línea':'Líneas Verde y Azul'}</small></span><span class="arrow">${icon('chevron')}</span></button>`).join('')}</div></section>
-  <aside class="panel"><div class="eyebrow">PRODUCCIÓN</div><h2 style="margin-top:18px">Tu área, tu línea.</h2><p class="muted">La información se organiza por área de producción y, cuando corresponde, por línea Verde o Azul. Entra en la línea adecuada para acceder a sus funciones.</p><div class="aside-block"><strong>Documentación de planta</strong><p>Los contenidos operativos específicos se incorporarán tras revisar los documentos de cada línea.</p></div></aside></div>`;
+  return pageHead('Producción','Áreas de producción','Selecciona el área en la que trabajas.')+processFlow()+
+  `<aside class="panel production-note"><div><div class="eyebrow">PRODUCCIÓN</div><h2>Tu área, tu línea.</h2><p class="muted">La información se organiza por área de producción y, cuando corresponde, por línea Verde o Azul. Entra en la línea adecuada para acceder a sus funciones.</p></div><div class="aside-block"><strong>Documentación de planta</strong><p>Los contenidos operativos específicos se incorporarán tras revisar los documentos de cada línea.</p></div></aside>`;
 }
 
 function areaPage(a) {
@@ -423,7 +488,7 @@ function render() {
   else if(parts[0]==='mi-cuenta'){view=accountPage();crumbs='Mi cuenta';active='mi-cuenta';}
   else if(parts[0]==='admin' && state.auth.user.role==='admin'){view=adminPage();crumbs='Administración';active='admin';}
   else {view=home();crumbs='Inicio';active='inicio';}
-  app.innerHTML=shell(view,crumbs,active); state.route=parts.join('/'); motionAfterRender(state.route);
+  app.innerHTML=shell(view,crumbs,active); state.route=parts.join('/'); rememberRecent(parts,crumbs); motionAfterRender(state.route);
   preparePrivateAssets();
 }
 
@@ -432,6 +497,8 @@ document.addEventListener('focusin',event=>{
   if(field.matches?.('textarea,input:not([type]),input[type="text"],input[type="email"],input[type="search"],input[type="url"],input[type="tel"]')&&field.value&&!field.readOnly)field.select();
 });
 document.addEventListener('click',async event=>{
+  const openLesson=event.target.closest?.('[data-open-lesson]');
+  if(openLesson){const i=Number(openLesson.dataset.openLesson);if(LESSONS[i]){state.learningArea=lessonArea(LESSONS[i]);state.lesson=i;state.route='aprendizaje';navigate('aprendizaje');window.scrollTo(0,0);}return;}
   if(event.target.closest?.('[data-retry-connection]')){state.auth.loading=true;render();await initialize();return;}
   const privateLink=event.target.closest?.('a[data-private-href]');
   if(privateLink&&!privateLink.getAttribute('href')){

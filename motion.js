@@ -1,9 +1,8 @@
 // Animaciones e interacciones de la interfaz de Isopan.
 // - Revelado circular inicial, entrada escalonada y aparición al hacer scroll.
 // - Contadores tipo cuentakilómetros, barras y anillos que se rellenan.
-// - Inclinación 3D y brillo bajo el puntero en tarjetas, chispas al pulsar.
+// - Brillo suave bajo el puntero en las tarjetas.
 // - Indicador de la barra lateral que se desliza, barra de progreso de lectura.
-// - Confeti al terminar un tema o aprobar el test.
 // - Paleta de comandos (Ctrl+K) para saltar a cualquier página, línea o tema.
 // La app vuelve a pintar todo el HTML en cada cambio de estado, así que las
 // animaciones de entrada solo se disparan al entrar en una página (o justo
@@ -15,10 +14,8 @@
   let enterAt = 0;
   let revealed = false;
   let lastActiveTop = null;
-  let hadResult = false;
   let observer = null;
   const reduce = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const finePointer = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
   // Elementos que entran escalonados: hijos directos de main y bloques destacados.
   const BLOCK_SELECTOR = [
@@ -31,7 +28,6 @@
 
   // Números que se cuentan al entrar.
   const COUNT_SELECTOR = '[data-count], .result-number, .issue-count, .test-filter strong, .summary-item strong';
-  const TILT_SELECTOR = '.stat-card, .area-card, .line-card, .office-hub-card, .learning-area-card, .quality-area-card';
 
   /* ---------- Títulos ---------- */
   function accentTitle(root) {
@@ -50,36 +46,6 @@
     frag.append(em);
     if (match[3]) frag.append(match[3]);
     node.replaceWith(frag);
-  }
-
-  // Texto que aparece palabra a palabra, de borroso a nítido.
-  function blurWords(el, baseDelay) {
-    if (!el || el.dataset.words) return;
-    el.dataset.words = '1';
-    let i = 0;
-    const walk = node => {
-      for (const child of [...node.childNodes]) {
-        if (child.nodeType === 3) {
-          const frag = document.createDocumentFragment();
-          for (const part of child.textContent.split(/(\s+)/)) {
-            if (!part) continue;
-            if (/^\s+$/.test(part)) { frag.append(part); continue; }
-            const span = document.createElement('span');
-            span.className = 'word-in';
-            span.textContent = part;
-            span.style.setProperty('--word-delay', (baseDelay + i++ * 70) + 'ms');
-            frag.append(span);
-          }
-          child.replaceWith(frag);
-        } else if (child.nodeType === 1 && !child.classList.contains('accent')) {
-          walk(child);
-        } else if (child.nodeType === 1) {
-          child.classList.add('word-in');
-          child.style.setProperty('--word-delay', (baseDelay + i++ * 70) + 'ms');
-        }
-      }
-    };
-    walk(el);
   }
 
   /* ---------- Entrada y scroll ---------- */
@@ -205,43 +171,12 @@
   /* ---------- Efectos de puntero ---------- */
   function pointerEffects(root) {
     root.addEventListener('pointermove', event => {
-      const card = event.target.closest?.('.panel, .area-card, .zone-row, .line-card, .stat-card, .office-hub-card, .hero');
+      const card = event.target.closest?.('.panel, .area-card, .zone-row, .line-card, .stat-card, .office-hub-card');
       if (!card) return;
       const r = card.getBoundingClientRect();
-      const x = (event.clientX - r.left) / r.width, y = (event.clientY - r.top) / r.height;
-      card.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
-      card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
-      if (!reduce() && finePointer() && card.matches(TILT_SELECTOR)) {
-        card.style.setProperty('--ry', ((x - .5) * 9).toFixed(2) + 'deg');
-        card.style.setProperty('--rx', ((.5 - y) * 9).toFixed(2) + 'deg');
-      }
+      card.style.setProperty('--mx', ((event.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+      card.style.setProperty('--my', ((event.clientY - r.top) / r.height * 100).toFixed(1) + '%');
     }, { passive: true });
-    root.addEventListener('pointerout', event => {
-      const card = event.target.closest?.(TILT_SELECTOR);
-      if (card && !card.contains(event.relatedTarget)) { card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); }
-    }, { passive: true });
-  }
-
-  function sparks() {
-    const layer = document.createElement('div');
-    layer.className = 'spark-layer';
-    layer.setAttribute('aria-hidden', 'true');
-    document.body.append(layer);
-    document.addEventListener('pointerdown', event => {
-      if (reduce() || event.button !== 0) return;
-      if (!event.target.closest?.('.btn, .stat-card, .nav-link, .area-card, .zone-row, .line-card, .test-filter, .admin-tab, .cmdk-trigger, .office-hub-card')) return;
-      const burst = document.createElement('span');
-      burst.className = 'spark';
-      burst.style.left = event.clientX + 'px';
-      burst.style.top = event.clientY + 'px';
-      for (let i = 0; i < 8; i++) {
-        const ray = document.createElement('i');
-        ray.style.setProperty('--a', i * 45 + 'deg');
-        burst.append(ray);
-      }
-      layer.append(burst);
-      setTimeout(() => burst.remove(), 600);
-    });
   }
 
   function scrollProgress() {
@@ -282,53 +217,6 @@
     document.addEventListener('focusin', e => { const l = e.target.closest?.('.sidebar [data-tip]'); l ? show(l) : hide(); });
     document.addEventListener('scroll', hide, true);
     window.addEventListener('hashchange', hide);
-  }
-
-  /* ---------- Confeti ---------- */
-  function confetti(originX, originY, amount = 140) {
-    if (reduce()) return;
-    const canvas = document.createElement('canvas');
-    canvas.className = 'confetti-canvas';
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
-    document.body.append(canvas);
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    const colors = ['#5b4cf0', '#8b80ff', '#a855f7', '#c084fc', '#22c55e', '#fbbf24', '#38bdf8', '#ffffff'];
-    const parts = Array.from({ length: amount }, () => {
-      const angle = -Math.PI / 2 + (Math.random() - .5) * 1.9;
-      const speed = 7 + Math.random() * 9;
-      return { x: originX, y: originY, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .35, c: colors[Math.random() * colors.length | 0], life: 0 };
-    });
-    const start = performance.now();
-    const frame = now => {
-      const t = now - start;
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      for (const p of parts) {
-        p.vy += .32; p.vx *= .985; p.vy *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - t / 2600);
-        ctx.translate(p.x, p.y); ctx.rotate(p.r);
-        ctx.fillStyle = p.c;
-        ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.r * 2)), p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1);
-        ctx.restore();
-      }
-      if (t < 2700) requestAnimationFrame(frame); else canvas.remove();
-    };
-    requestAnimationFrame(frame);
-  }
-
-  function celebrate(app) {
-    const result = app.querySelector('.test-result .result-number');
-    const has = !!result;
-    if (has && !hadResult) {
-      const m = result.textContent.replace(/\s/g, '').match(/(\d+)\/(\d+)/);
-      if (m && Number(m[2]) > 0 && Number(m[1]) / Number(m[2]) >= .7) {
-        const r = result.getBoundingClientRect();
-        setTimeout(() => confetti(r.left + r.width / 2, r.top + r.height / 2, 180), 900);
-      }
-    }
-    hadResult = has;
   }
 
   /* ---------- Paleta de comandos (Ctrl+K) ---------- */
@@ -457,15 +345,11 @@
     ready = true;
     pointerEffects(app);
     tooltips();
-    sparks();
     palette();
     updateProgress = scrollProgress();
-    document.addEventListener('click', e => {
-      const done = e.target.closest?.('[data-complete]');
-      if (!done) return;
-      const r = done.getBoundingClientRect();
-      confetti(r.left + r.width / 2, r.top, 90);
-    }, true);
+    // Reloj de la portada, útil en las pantallas de planta.
+    const fmt = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' });
+    setInterval(() => { for (const el of document.querySelectorAll('[data-clock]')) el.textContent = fmt.format(new Date()); }, 15000);
   }
 
   function afterRender(route) {
@@ -475,12 +359,10 @@
     const shell = app.querySelector('.app-shell');
     if (!shell) {
       revealed = false; lastRoute = null; lastActiveTop = null;
-      if (!reduce()) blurWords(app.querySelector('.auth-side h1'), 200);
       updateProgress?.();
       return;
     }
     accentTitle(app);
-    celebrate(app);
     if (reduce()) { lastRoute = route; return; }
     const now = performance.now();
     if (route !== lastRoute) {
@@ -495,11 +377,10 @@
     const elapsed = now - enterAt;
     if (elapsed > ENTER_WINDOW) return;
     const offset = elapsed + (app.classList.contains('motion-reveal') ? -380 : 0);
-    blurWords(app.querySelector('.hero h2'), Math.max(0, 250 - offset));
     stagger(app, offset);
     counters(app, offset);
     fills(app, offset);
   }
 
-  window.IsopanMotion = { afterRender, confetti };
+  window.IsopanMotion = { afterRender };
 })();
