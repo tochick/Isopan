@@ -612,6 +612,7 @@ const files = new Map([
   ['/site-config.js',['site-config.js','text/javascript; charset=utf-8']],
   ['/foam-green.js', ['foam-green.js','text/javascript; charset=utf-8']],
   ['/quality.js', ['quality.js','text/javascript; charset=utf-8']],
+  ['/motion.js', ['motion.js','text/javascript; charset=utf-8']],
   ['/learning-content.js', ['learning-content.js','text/javascript; charset=utf-8']],
   ['/learning-expanded.js', ['learning-expanded.js','text/javascript; charset=utf-8']],
   ['/procedures.js', ['procedures.js','text/javascript; charset=utf-8']],

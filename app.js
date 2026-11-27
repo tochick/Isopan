@@ -111,7 +111,7 @@ function back(to, label) { return `<button class="breadcrumb-back" data-nav="${t
 
 function shell(content, crumbs, active) {
   return `<div class="app-shell"><div class="overlay ${state.menu?'open':''}" data-close-menu></div><aside class="sidebar ${state.menu?'open':''}">
-    <a class="brand" href="#/inicio" aria-label="Isopan, volver a Inicio"><img class="brand-logo" src="./isopan-logo-official.png" alt="Isopan"><span class="brand-sub">Portal interno</span></a>
+    <a class="brand" href="#/inicio" aria-label="Isopan, volver a Inicio"><span class="brand-icon"><img src="./isopan-icon.png" alt=""></span><img class="brand-logo" src="./isopan-logo-official.png" alt="Isopan"><span class="brand-sub">Portal interno</span></a>
     <nav class="nav-group" aria-label="Inicio">${navLink('inicio','Inicio','home',active)}</nav>
     <div class="nav-label">Espacio de trabajo</div><nav class="nav-group" aria-label="Navegación principal">
     ${navLink('produccion','Producción','factory',active)}${state.auth.user?.role==='admin'?navLink('oficinas','Oficinas','office',active)+navLink('mantenimiento','Mantenimiento','tools',active):''}</nav>
@@ -124,14 +124,33 @@ function shell(content, crumbs, active) {
     <div class="side-footer"><strong>Isopan · uso interno</strong>Consulta siempre la documentación vigente de planta.</div></aside>
     <div class="workspace"><header class="topbar"><button class="mobile-menu" data-menu aria-expanded="${state.menu}" aria-label="Abrir menú">${icon('menu')}</button><div class="crumbs"><span>Portal interno</span><span>/</span><strong>${crumbs}</strong></div><div class="top-right">${state.auth.user?.role==='admin'?`<button class="account-name" data-nav="mi-cuenta">${escapeHtml(state.auth.user.username)}</button>`:`<span class="account-name">${escapeHtml(state.auth.user?.username || '')}</span>`}<span class="version-tag">${state.auth.user?.role==='admin'?'ADMINISTRADOR':'LECTURA'}</span><button type="button" class="theme-toggle" data-theme-toggle role="switch" aria-checked="${document.documentElement.dataset.theme==='dark'}" aria-label="Modo oscuro"><span class="theme-label-light">Claro</span><span class="theme-track"><span class="theme-thumb"></span></span><span class="theme-label-dark">Oscuro</span></button><button class="signout" data-logout>Cerrar sesión</button></div></header><main id="main" class="main">${state.globalMessage?`<div class="auth-error" role="alert">${escapeHtml(state.globalMessage)}</div>`:""}${content}<div class="footer-note">Isopan · Portal interno · Consulta la documentación vigente de planta</div></main></div></div>`;
 }
-function navLink(path,label,svg,active,soon=false) { return `<a href="#/${path}" class="nav-link ${active===path?'active':''}" ${active===path?'aria-current="page"':''}>${icon(svg)}<span>${label}</span>${soon?'<span class="soon">PRÓX.</span>':''}</a>`; }
+function navLink(path,label,svg,active,soon=false) { return `<a href="#/${path}" class="nav-link ${active===path?'active':''}" data-tip="${label}" ${active===path?'aria-current="page"':''}>${icon(svg)}<span>${label}</span>${soon?'<span class="soon">PRÓX.</span>':''}</a>`; }
 function areaCard(a) { return `<button class="area-card" data-nav="produccion/${a.id}"><span class="area-icon">${icon(a.icon)}</span><strong>${a.name}</strong><span>${a.lines.length===1?'1 línea':'Líneas Verde y Azul'}</span></button>`; }
 
+function homeHead(h) {
+  const name=state.auth.user?.username||'';
+  const hour=new Date().getHours();
+  const greeting=hour<6?'Buenas noches':hour<14?'Buenos días':hour<21?'Buenas tardes':'Buenas noches';
+  return `<div class="page-head home-head"><div><div class="home-chip"><span class="live-dot"></span>${greeting}, este es tu portal de planta</div><h1>Bienvenido de nuevo,${name?` <em class="accent">${escapeHtml(name)}</em>`:''}</h1><p>${escapeHtml(h.intro || 'Información de la empresa y acceso a los espacios internos.')}</p></div><div class="date">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric'}).format(new Date())}</div></div>`;
+}
+function homeStats(news,mine) {
+  const lessons=LESSONS.length, done=Math.min((state.completed||[]).length,lessons), pct=lessons?Math.round(done/lessons*100):0;
+  const questions=approvedQuestions().length;
+  const bars=(values)=>`<span class="mini-bars" aria-hidden="true">${values.map((v,i)=>`<span data-fill style="--h:${v}%;--i:${i}"></span>`).join('')}</span>`;
+  const seed=(n,len)=>Array.from({length:len},(_,i)=>Math.round(30+((n*37+i*53)%70)));
+  const card=(href,iconName,label,value,extra,foot)=>`<button class="stat-card" data-nav="${href}"><span class="stat-top"><span class="stat-icon">${icon(iconName)}</span><span>${label}</span></span><span class="stat-body"><strong class="stat-value" data-count="${value}">${value}</strong>${extra}</span><small>${foot}</small></button>`;
+  return `<section class="stat-grid" aria-label="Resumen">
+    ${card('inicio','info','Noticias publicadas',news.length,bars(seed(news.length,7)),'Tablero de la plantilla')}
+    ${card('aprendizaje','book','Temas completados',done,`<span class="ring" data-fill style="--p:${pct}" aria-label="${pct}% completado"><span>${pct}%</span></span>`,`de ${lessons} temas disponibles`)}
+    ${card('test','check','Preguntas de repaso',questions,bars(seed(questions,9)),'Test de conocimientos')}
+    ${card('inicio','arrow','Mis sugerencias',mine.length,bars(seed(mine.length+3,6)),'Buzón de sugerencias')}
+  </section>`;
+}
 function home() {
   const h=state.home || {};
   const news=state.news||[];
   const mine=state.mySuggestions||[];
-  return pageHead('Inicio','Bienvenido a Isopan.',escapeHtml(h.intro || 'Información de la empresa y acceso a los espacios internos.'))+
+  return homeHead(h)+homeStats(news,mine)+
   `<section class="hero home-hero"><div class="hero-content"><div class="eyebrow">ISOPAN / PORTAL INTERNO</div><h2>${escapeHtml(h.heroTitle || 'Un mismo punto de encuentro para toda la plantilla.')}</h2><p>${escapeHtml(h.heroBody || 'Noticias, información de la empresa y recursos comunes.')}</p></div><div class="hero-art" aria-hidden="true"></div></section>
   <section class="home-section" aria-labelledby="news-title"><div class="home-section-head"><div><div class="eyebrow">ACTUALIDAD INTERNA</div><h2 id="news-title">Tablero de noticias</h2><p>Celebraciones, eventos y avisos para toda la plantilla.</p></div>${state.auth.user?.role==='admin'?'<button class="btn btn-outline" data-nav="admin" data-news-admin>Publicar noticia</button>':''}</div><div class="news-grid">${news.length?news.map(item=>`<article class="panel news-card"><div class="news-card-top"><span class="news-category">${escapeHtml(item.category)}</span><time datetime="${escapeHtml(item.createdAt)}">${formatPortalDate(item.createdAt)}</time></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p>${item.eventDate?`<div class="news-event">${icon('info')} Fecha: ${formatPortalDate(item.eventDate)}</div>`:''}</article>`).join(''):'<div class="panel empty-state news-empty">Todavía no hay noticias publicadas. Aparecerán aquí cuando administración publique la primera.</div>'}</div></section>
   <section class="home-section" aria-labelledby="suggestions-title"><div class="home-section-head"><div><div class="eyebrow">TU VOZ</div><h2 id="suggestions-title">Buzón de sugerencias</h2><p>Comparte una idea para mejorar el trabajo o el portal.</p></div></div><div class="suggestions-layout"><div class="panel suggestion-panel">${state.homeMessage?`<div class="admin-message" role="status">${escapeHtml(state.homeMessage)}</div>`:''}<form id="suggestion-form" class="admin-form"><div class="field"><label for="suggestion-category">Categoría</label><select id="suggestion-category" name="category"><option>Mejora</option><option>Seguridad</option><option>Otro</option></select></div><div class="field"><label for="suggestion-title">Título</label><input id="suggestion-title" name="title" maxlength="120" minlength="3" placeholder="Resume tu idea" required></div><div class="field"><label for="suggestion-body">Sugerencia</label><textarea id="suggestion-body" name="body" rows="5" maxlength="3000" minlength="10" placeholder="Explica qué propones y por qué" required></textarea></div><p class="muted">La sugerencia se enviará con tu usuario. Solo tú y administración podréis verla.</p><button class="btn btn-primary" type="submit">Enviar sugerencia ${icon('arrow')}</button></form></div><div class="panel suggestion-panel"><h3>Mis sugerencias</h3>${mine.length?`<div class="my-suggestions">${mine.map(item=>`<div class="my-suggestion"><div><strong>${escapeHtml(item.title)}</strong><span class="suggestion-status">${escapeHtml(item.status)}</span></div><small>${escapeHtml(item.category)} · ${formatPortalDate(item.createdAt)}</small><p>${escapeHtml(item.body)}</p></div>`).join('')}</div>`:'<p class="muted">Aún no has enviado ninguna sugerencia.</p>'}</div></div></section>
@@ -376,8 +395,9 @@ function testPage() {
   return intro + `<div class="test-setup"><section class="panel"><span class="eyebrow">PREPARAR EVALUACIÓN</span><h2>Elige el contenido</h2><p class="muted">Selecciona una zona o responde todas las preguntas disponibles. El test combina preguntas de repaso de fuentes públicas y preguntas de planta aprobadas.</p><div class="test-filter-list"><button class="test-filter ${quiz.area==='all'?'active':''}" data-filter="all"><span>Todas las zonas</span><strong>${available.length}</strong></button><button class="test-filter ${quiz.area==='general'?'active':''}" data-filter="general"><span>PRL general</span><strong>${filteredQuestions('general').length}</strong></button>${AREAS.map(a=>`<button class="test-filter ${quiz.area===a.id?'active':''}" data-filter="${a.id}"><span>${a.name}</span><strong>${filteredQuestions(a.id).length}</strong></button>`).join('')}</div><div class="test-actions"><button class="btn btn-primary" data-start ${count?'':'disabled'}>Comenzar test ${icon('arrow')}</button><span class="muted">${count} ${count===1?'pregunta disponible':'preguntas disponibles'}</span></div></section><aside class="panel"><h2>Cómo funciona</h2><div class="steps-preview"><div class="step-preview"><span class="step-num">01</span><span>Elige una zona</span></div><div class="step-preview"><span class="step-num">02</span><span>Responde y revisa cada pregunta</span></div><div class="step-preview"><span class="step-num">03</span><span>Consulta tu resultado</span></div></div><div class="aside-block"><strong>Uso formativo</strong><p>Las respuestas y el resultado no se envían ni se guardan. Sigue siempre los procedimientos vigentes de planta.</p></div></aside></div>`;
 }
 
+function motionAfterRender(route) { if (typeof window !== 'undefined' && window.IsopanMotion) window.IsopanMotion.afterRender(route); }
 function render() {
-  if (state.auth.loading || !state.auth.user) { app.innerHTML=authPage(); return; }
+  if (state.auth.loading || !state.auth.user) { app.innerHTML=authPage(); motionAfterRender(null); return; }
   let parts=routeParts(); let view,crumbs,active;
   if(state.auth.user.role==='reader' && !['inicio','produccion','calidad','aprendizaje','test'].includes(parts[0])){
     location.hash='#/inicio'; parts=['inicio'];
@@ -403,7 +423,7 @@ function render() {
   else if(parts[0]==='mi-cuenta'){view=accountPage();crumbs='Mi cuenta';active='mi-cuenta';}
   else if(parts[0]==='admin' && state.auth.user.role==='admin'){view=adminPage();crumbs='Administración';active='admin';}
   else {view=home();crumbs='Inicio';active='inicio';}
-  app.innerHTML=shell(view,crumbs,active); state.route=parts.join('/');
+  app.innerHTML=shell(view,crumbs,active); state.route=parts.join('/'); motionAfterRender(state.route);
   preparePrivateAssets();
 }
 

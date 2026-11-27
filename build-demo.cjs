@@ -4,7 +4,7 @@ const root = __dirname;
 const output = path.join(root, 'demo-dist');
 fs.mkdirSync(output, { recursive: true });
 // Solo estos archivos públicos forman la demostración. No se lee data/.
-const assets = ['procedures.js', 'test-questions.js', 'learning-content.js', 'learning-expanded.js', 'foam-green.js', 'quality.js', 'isopan-icon.png', 'isopan-logo-official.png', 'demo-data.js', 'manifest.webmanifest', 'isopan-app-192.png', 'isopan-app-512.png', 'isopan-apple-touch.png'];
+const assets = ['procedures.js', 'test-questions.js', 'learning-content.js', 'learning-expanded.js', 'foam-green.js', 'quality.js', 'motion.js', 'isopan-icon.png', 'isopan-logo-official.png', 'demo-data.js', 'manifest.webmanifest', 'isopan-app-192.png', 'isopan-app-512.png', 'isopan-apple-touch.png'];
 for (const name of assets) {
   if (name.endsWith('.js')) fs.writeFileSync(path.join(output, name), fs.readFileSync(path.join(root, name), 'utf8').replaceAll("'/docs/", "'./docs/"));
   else fs.copyFileSync(path.join(root, name), path.join(output, name));
